@@ -69,7 +69,7 @@ namespace {
     }
 }
 
-class GlowStylePopup : public Popup<> {
+class GlowStylePopup : public Popup {
 protected:
     std::function<void()> m_onApply;
     CCLayerColor* m_baseSwatch = nullptr;
@@ -88,7 +88,7 @@ protected:
     bool init(float width, float height, std::function<void()> onApply) {
         if (!Popup::init(width, height)) return false;
         m_onApply = std::move(onApply);
-        return setup();
+        return true;
     }
 
     bool setup() override {

@@ -2,6 +2,7 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <cmath>
+#include <functional>
 #include <unordered_set>
 #include <vector>
 
@@ -68,7 +69,7 @@ namespace {
     }
 }
 
-class GlowStylePopup : public Popup<std::function<void()>> {
+class GlowStylePopup : public Popup<> {
 protected:
     std::function<void()> m_onApply;
     CCLayerColor* m_baseSwatch = nullptr;
@@ -84,8 +85,13 @@ protected:
         ccColor3B glow;
     };
 
-    bool setup(std::function<void()> onApply) override {
+    bool init(float width, float height, std::function<void()> onApply) {
+        if (!Popup::init(width, height)) return false;
         m_onApply = std::move(onApply);
+        return setup();
+    }
+
+    bool setup() override {
         this->setTitle("Glow Style Builder");
 
         auto winSize = m_mainLayer->getContentSize();
@@ -234,14 +240,14 @@ protected:
     }
 
     void onConfirm(CCObject*) {
-        this->onClose(nullptr);
+        this->keyBackClicked();
         if (m_onApply) m_onApply();
     }
 
 public:
     static GlowStylePopup* create(std::function<void()> onApply) {
         auto ret = new GlowStylePopup();
-        if (ret && ret->initAnchored(360.f, 285.f, std::move(onApply))) {
+        if (ret && ret->init(360.f, 285.f, std::move(onApply))) {
             ret->autorelease();
             return ret;
         }

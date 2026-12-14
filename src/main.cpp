@@ -69,7 +69,7 @@ namespace {
     }
 }
 
-class GlowStylePopup : public Popup {
+class GlowStylePopup : public FLAlertLayer {
 protected:
     std::function<void()> m_onApply;
     CCLayerColor* m_baseSwatch = nullptr;
@@ -85,40 +85,57 @@ protected:
         ccColor3B glow;
     };
 
-    bool init(float width, float height, std::function<void()> onApply) {
-        if (!Popup::init(width, height)) return false;
+    bool init(std::function<void()> onApply) {
+        if (!FLAlertLayer::init(100)) return false;
         m_onApply = std::move(onApply);
-        return true;
-    }
 
-    bool setup() override {
-        this->setTitle("Glow Style Builder");
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        CCSize boxSize = {360.f, 285.f};
 
-        auto winSize = m_mainLayer->getContentSize();
+        m_mainLayer->removeAllChildren();
+
+        auto bg = CCScale9Sprite::create("GJ_square01.png");
+        bg->setContentSize(boxSize);
+        bg->setPosition(winSize / 2);
+        m_mainLayer->addChild(bg);
+
+        CCPoint origin = {winSize.width / 2 - boxSize.width / 2, winSize.height / 2 - boxSize.height / 2};
+
+        auto title = CCLabelBMFont::create("Glow Style Builder", "goldFont.fnt");
+        title->setScale(0.75f);
+        title->setPosition({origin.x + boxSize.width / 2, origin.y + boxSize.height - 22.f});
+        m_mainLayer->addChild(title);
+
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
         m_mainLayer->addChild(menu);
+
+        auto closeSpr = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
+        closeSpr->setScale(0.75f);
+        auto closeBtn = CCMenuItemSpriteExtra::create(closeSpr, this, menu_selector(GlowStylePopup::onCloseBtn));
+        closeBtn->setPosition({origin.x + boxSize.width - 14.f, origin.y + boxSize.height - 14.f});
+        menu->addChild(closeBtn);
 
         // Style selector row
         auto styleTitle = CCLabelBMFont::create("Style:", "bigFont.fnt");
         styleTitle->setScale(0.45f);
         styleTitle->setAnchorPoint({0.f, 0.5f});
-        styleTitle->setPosition({26.f, winSize.height - 52.f});
+        styleTitle->setPosition({origin.x + 26.f, origin.y + boxSize.height - 56.f});
         m_mainLayer->addChild(styleTitle);
 
         m_styleLabel = CCLabelBMFont::create(styleName(g_settings.style), "bigFont.fnt");
         m_styleLabel->setScale(0.45f);
-        m_styleLabel->setPosition({128.f, winSize.height - 52.f});
+        m_styleLabel->setPosition({origin.x + 128.f, origin.y + boxSize.height - 56.f});
         m_mainLayer->addChild(m_styleLabel);
 
         auto prevSpr = ButtonSprite::create("<", 24, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.45f);
         auto prevBtn = CCMenuItemSpriteExtra::create(prevSpr, this, menu_selector(GlowStylePopup::onPrevStyle));
-        prevBtn->setPosition({86.f, winSize.height - 52.f});
+        prevBtn->setPosition({origin.x + 86.f, origin.y + boxSize.height - 56.f});
         menu->addChild(prevBtn);
 
         auto nextSpr = ButtonSprite::create(">", 24, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.45f);
         auto nextBtn = CCMenuItemSpriteExtra::create(nextSpr, this, menu_selector(GlowStylePopup::onNextStyle));
-        nextBtn->setPosition({174.f, winSize.height - 52.f});
+        nextBtn->setPosition({origin.x + 174.f, origin.y + boxSize.height - 56.f});
         menu->addChild(nextBtn);
 
         // Color presets
@@ -138,45 +155,49 @@ protected:
             btn->setTag(static_cast<int>(i));
             float col = static_cast<float>(i % 3) - 1.0f;
             float row = static_cast<float>(i / 3);
-            btn->setPosition({winSize.width / 2 + col * 106.f, winSize.height - 86.f - row * 28.f});
+            btn->setPosition({origin.x + boxSize.width / 2 + col * 106.f, origin.y + boxSize.height - 90.f - row * 28.f});
             menu->addChild(btn);
         }
 
-        addColorRow("Base Fill",    &g_settings.baseColor,   winSize.height - 152.f, m_baseSwatch,   menu, 100);
-        addColorRow("Inner Detail", &g_settings.detailColor, winSize.height - 184.f, m_detailSwatch, menu, 200);
-        addColorRow("Glow / Rim",   &g_settings.glowColor,   winSize.height - 216.f, m_glowSwatch,   menu, 300);
+        addColorRow("Base Fill",    &g_settings.baseColor,   origin.x, origin.y + boxSize.height - 156.f, m_baseSwatch,   menu, 100);
+        addColorRow("Inner Detail", &g_settings.detailColor, origin.x, origin.y + boxSize.height - 188.f, m_detailSwatch, menu, 200);
+        addColorRow("Glow / Rim",   &g_settings.glowColor,   origin.x, origin.y + boxSize.height - 220.f, m_glowSwatch,   menu, 300);
 
         m_blendToggle = CCMenuItemToggler::createWithStandardSprites(
             this, menu_selector(GlowStylePopup::onToggleBlend), 0.7f
         );
         m_blendToggle->toggle(g_settings.glowBlending);
-        m_blendToggle->setPosition({winSize.width / 2 - 55.f, 58.f});
+        m_blendToggle->setPosition({origin.x + boxSize.width / 2 - 55.f, origin.y + 58.f});
         menu->addChild(m_blendToggle);
 
         auto blendLbl = CCLabelBMFont::create("Glow Blending", "bigFont.fnt");
         blendLbl->setScale(0.42f);
         blendLbl->setAnchorPoint({0.f, 0.5f});
-        blendLbl->setPosition({winSize.width / 2 - 36.f, 58.f});
+        blendLbl->setPosition({origin.x + boxSize.width / 2 - 36.f, origin.y + 58.f});
         m_mainLayer->addChild(blendLbl);
 
         auto applySpr = ButtonSprite::create("Apply Design", "bigFont.fnt", "GJ_button_01.png", 0.75f);
         auto applyBtn = CCMenuItemSpriteExtra::create(applySpr, this, menu_selector(GlowStylePopup::onConfirm));
-        applyBtn->setPosition({winSize.width / 2, 26.f});
+        applyBtn->setPosition({origin.x + boxSize.width / 2, origin.y + 26.f});
         menu->addChild(applyBtn);
 
         refreshUI();
         return true;
     }
 
-    void addColorRow(const char* label, ccColor3B* target, float y, CCLayerColor*& swatchOut, CCMenu* menu, int tagBase) {
+    bool setup() {
+        return true;
+    }
+
+    void addColorRow(const char* label, ccColor3B* target, float ox, float y, CCLayerColor*& swatchOut, CCMenu* menu, int tagBase) {
         auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
         lbl->setScale(0.42f);
         lbl->setAnchorPoint({0.f, 0.5f});
-        lbl->setPosition({26.f, y});
+        lbl->setPosition({ox + 26.f, y});
         m_mainLayer->addChild(lbl);
 
         swatchOut = CCLayerColor::create({target->r, target->g, target->b, 255}, 26.f, 20.f);
-        swatchOut->setPosition({140.f, y - 10.f});
+        swatchOut->setPosition({ox + 140.f, y - 10.f});
         m_mainLayer->addChild(swatchOut);
 
         const char* chNames[3] = {"R+", "G+", "B+"};
@@ -184,7 +205,7 @@ protected:
             auto spr = ButtonSprite::create(chNames[c], 26, true, "bigFont.fnt", "GJ_button_05.png", 20.f, 0.4f);
             auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(GlowStylePopup::onStepChannel));
             btn->setTag(tagBase + c);
-            btn->setPosition({195.f + c * 42.f, y});
+            btn->setPosition({ox + 195.f + c * 42.f, y});
             menu->addChild(btn);
         }
     }
@@ -239,6 +260,10 @@ protected:
         if (m_glowSwatch)   m_glowSwatch->setColor(g_settings.glowColor);
     }
 
+    void onCloseBtn(CCObject*) {
+        this->keyBackClicked();
+    }
+
     void onConfirm(CCObject*) {
         this->keyBackClicked();
         if (m_onApply) m_onApply();
@@ -247,7 +272,7 @@ protected:
 public:
     static GlowStylePopup* create(std::function<void()> onApply) {
         auto ret = new GlowStylePopup();
-        if (ret && ret->init(360.f, 285.f, std::move(onApply))) {
+        if (ret && ret->init(std::move(onApply))) {
             ret->autorelease();
             return ret;
         }

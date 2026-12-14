@@ -10,10 +10,9 @@ using namespace geode::prelude;
 
 namespace {
     enum class DesignStyle {
-        Classic = 0,
-        Tech    = 1,
-        Neon    = 2,
-        Modern  = 3
+        Circuit = 0, // Stepped circuit traces + crisp rim (Image 2 & 3)
+        Faceted = 1, // Angled/diagonal geometric lines + rim (Image 1 & 3)
+        NeonRim = 2  // Clean dark fill + strong linear edge glow (Image 1 & 3)
     };
 
     struct GridCoord {
@@ -36,10 +35,10 @@ namespace {
     };
 
     struct StyleSettings {
-        DesignStyle style   = DesignStyle::Tech;
-        ccColor3B baseColor   = {6, 8, 18};
-        ccColor3B detailColor = {22, 16, 56};
-        ccColor3B glowColor   = {48, 198, 240};
+        DesignStyle style   = DesignStyle::Circuit;
+        ccColor3B baseColor   = {10, 8, 22};
+        ccColor3B detailColor = {48, 16, 44};
+        ccColor3B glowColor   = {60, 215, 245};
         bool glowBlending     = true;
     };
 
@@ -52,20 +51,24 @@ namespace {
     constexpr int CH_DETAIL = 902;
     constexpr int CH_GLOW   = 903;
 
-    // GD object IDs: solid block fills, tech/line segments, and linear/edge glow
-    constexpr int ID_SOLID_BLOCK  = 211;
-    constexpr int ID_TECH_BLOCK_A = 506;
-    constexpr int ID_TECH_BLOCK_B = 507;
-    constexpr int ID_THIN_LINE    = 1753;
-    constexpr int ID_EDGE_GLOW    = 1888;
+    // GD object IDs: solid block/spike fills, thin lines, and linear edge glow
+    constexpr int ID_SOLID_BLOCK = 211;
+    constexpr int ID_SPIKE       = 8;
+    constexpr int ID_THIN_LINE   = 1753;
+    constexpr int ID_EDGE_GLOW   = 1888;
 
     const char* styleName(DesignStyle s) {
         switch (s) {
-            case DesignStyle::Tech:   return "Tech";
-            case DesignStyle::Neon:   return "Neon";
-            case DesignStyle::Modern: return "Modern";
-            default:                  return "Classic";
+            case DesignStyle::Faceted: return "Faceted";
+            case DesignStyle::NeonRim: return "Neon Rim";
+            default:                   return "Circuit";
         }
+    }
+
+    bool isSpikeObject(GameObject* obj) {
+        if (!obj) return false;
+        int id = obj->m_objectID;
+        return id == 8 || id == 39 || id == 103 || id == 243 || id == 1715 || id == 1716;
     }
 }
 
@@ -90,39 +93,33 @@ protected:
         m_onApply = std::move(onApply);
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
-        CCSize boxSize = {396.f, 304.f};
+        CCSize boxSize = {410.f, 310.f};
 
         m_mainLayer->removeAllChildren();
 
-        // Sleek dark outer frame + inner inset panel
-        auto bg = CCScale9Sprite::create("GJ_square07.png");
-        if (!bg) bg = CCScale9Sprite::create("GJ_square01.png");
+        // Single clean dark popup card (no overlapping inset sprite)
+        auto bg = CCScale9Sprite::create("GJ_square01.png");
         bg->setContentSize(boxSize);
         bg->setPosition(winSize / 2);
-        bg->setColor({18, 20, 30});
+        bg->setColor({24, 26, 38});
         m_mainLayer->addChild(bg);
 
-        CCPoint origin = {winSize.width / 2 - boxSize.width / 2, winSize.height / 2 - boxSize.height / 2};
+        float left = winSize.width / 2 - boxSize.width / 2;
+        float right = winSize.width / 2 + boxSize.width / 2;
+        float top = winSize.height / 2 + boxSize.height / 2;
+        float bottom = winSize.height / 2 - boxSize.height / 2;
+        float centerX = winSize.width / 2;
 
-        auto innerPanel = CCScale9Sprite::create("square02_small.png");
-        if (innerPanel) {
-            innerPanel->setContentSize({boxSize.width - 28.f, boxSize.height - 84.f});
-            innerPanel->setPosition({origin.x + boxSize.width / 2, origin.y + boxSize.height / 2 + 6.f});
-            innerPanel->setColor({10, 12, 20});
-            innerPanel->setOpacity(190);
-            m_mainLayer->addChild(innerPanel);
-        }
-
-        // Header
+        // 1. Header band
         auto title = CCLabelBMFont::create("GLOW LINE BUILDER", "goldFont.fnt");
-        title->setScale(0.72f);
-        title->setPosition({origin.x + boxSize.width / 2, origin.y + boxSize.height - 20.f});
+        title->setScale(0.68f);
+        title->setPosition({centerX, top - 20.f});
         m_mainLayer->addChild(title);
 
-        auto subTitle = CCLabelBMFont::create("CHANNELS 901 / 902 / 903  •  LINE GLOW", "bigFont.fnt");
-        subTitle->setScale(0.28f);
-        subTitle->setColor({120, 145, 185});
-        subTitle->setPosition({origin.x + boxSize.width / 2, origin.y + boxSize.height - 36.f});
+        auto subTitle = CCLabelBMFont::create("CHANNELS 901 / 902 / 903  •  LINE GLOW + SPIKES", "bigFont.fnt");
+        subTitle->setScale(0.27f);
+        subTitle->setColor({135, 160, 195});
+        subTitle->setPosition({centerX, top - 36.f});
         m_mainLayer->addChild(subTitle);
 
         auto menu = CCMenu::create();
@@ -130,81 +127,81 @@ protected:
         m_mainLayer->addChild(menu);
 
         auto closeSpr = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
-        closeSpr->setScale(0.72f);
+        closeSpr->setScale(0.68f);
         auto closeBtn = CCMenuItemSpriteExtra::create(closeSpr, this, menu_selector(GlowStylePopup::onCloseBtn));
-        closeBtn->setPosition({origin.x + boxSize.width - 12.f, origin.y + boxSize.height - 12.f});
+        closeBtn->setPosition({right - 12.f, top - 12.f});
         menu->addChild(closeBtn);
 
-        // Style selector bar
-        float styleY = origin.y + boxSize.height - 62.f;
-        auto styleTitle = CCLabelBMFont::create("STYLE", "bigFont.fnt");
-        styleTitle->setScale(0.38f);
-        styleTitle->setColor({155, 175, 210});
-        styleTitle->setAnchorPoint({0.f, 0.5f});
-        styleTitle->setPosition({origin.x + 28.f, styleY});
-        m_mainLayer->addChild(styleTitle);
+        // 2. Style selector row (left side) & 6 compact presets (right side)
+        float rowTopY = top - 66.f;
 
-        auto prevSpr = ButtonSprite::create("<", 24, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.42f);
+        auto styleHdr = CCLabelBMFont::create("STYLE", "bigFont.fnt");
+        styleHdr->setScale(0.35f);
+        styleHdr->setColor({155, 175, 205});
+        styleHdr->setAnchorPoint({0.f, 0.5f});
+        styleHdr->setPosition({left + 24.f, rowTopY + 12.f});
+        m_mainLayer->addChild(styleHdr);
+
+        auto prevSpr = ButtonSprite::create("<", 22, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.4f);
         auto prevBtn = CCMenuItemSpriteExtra::create(prevSpr, this, menu_selector(GlowStylePopup::onPrevStyle));
-        prevBtn->setPosition({origin.x + 96.f, styleY});
+        prevBtn->setPosition({left + 40.f, rowTopY - 12.f});
         menu->addChild(prevBtn);
 
         m_styleLabel = CCLabelBMFont::create(styleName(g_settings.style), "bigFont.fnt");
-        m_styleLabel->setScale(0.44f);
+        m_styleLabel->setScale(0.4f);
         m_styleLabel->setColor({95, 225, 255});
-        m_styleLabel->setPosition({origin.x + 146.f, styleY});
+        m_styleLabel->setPosition({left + 100.f, rowTopY - 12.f});
         m_mainLayer->addChild(m_styleLabel);
 
-        auto nextSpr = ButtonSprite::create(">", 24, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.42f);
+        auto nextSpr = ButtonSprite::create(">", 22, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.4f);
         auto nextBtn = CCMenuItemSpriteExtra::create(nextSpr, this, menu_selector(GlowStylePopup::onNextStyle));
-        nextBtn->setPosition({origin.x + 196.f, styleY});
+        nextBtn->setPosition({left + 160.f, rowTopY - 12.f});
         menu->addChild(nextBtn);
 
-        // Sleek dark-contrast presets
         const std::vector<Preset> presets = {
-            {"Cyber",   {5, 10, 22},  {16, 56, 94},  {45, 215, 245}},
-            {"Synth",   {14, 5, 26},  {58, 18, 98},  {210, 75, 235}},
-            {"Ember",   {22, 8, 3},   {92, 34, 10},  {240, 155, 55}},
-            {"Crimson", {24, 5, 10},  {88, 14, 28},  {235, 70, 105}},
-            {"Jade",    {5, 20, 14},  {12, 74, 48},  {70, 225, 150}},
-            {"Nocturne",{8, 9, 15},   {34, 38, 56},  {165, 185, 220}}
+            {"Cyber",   {8, 12, 26},  {18, 56, 92},  {55, 215, 245}},
+            {"Synth",   {16, 6, 28},  {64, 18, 96},  {210, 80, 235}},
+            {"Ember",   {22, 8, 4},   {88, 22, 34},  {240, 165, 65}},
+            {"Crimson", {22, 6, 10},  {84, 14, 28},  {235, 75, 105}},
+            {"Jade",    {6, 20, 14},  {14, 72, 48},  {70, 225, 150}},
+            {"Nocturne",{10, 12, 18}, {36, 42, 62},  {170, 190, 225}}
         };
 
         for (size_t i = 0; i < presets.size(); ++i) {
             const auto& p = presets[i];
-            auto spr = ButtonSprite::create(p.name, 56, true, "bigFont.fnt", "GJ_button_04.png", 21.f, 0.38f);
+            auto spr = ButtonSprite::create(p.name, 54, true, "bigFont.fnt", "GJ_button_04.png", 20.f, 0.35f);
             auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(GlowStylePopup::onPreset));
             btn->setTag(static_cast<int>(i));
             float col = static_cast<float>(i % 3) - 1.0f;
             float row = static_cast<float>(i / 3);
-            btn->setPosition({origin.x + boxSize.width - 104.f + col * 66.f, styleY + 12.f - row * 25.f});
+            btn->setPosition({right - 102.f + col * 64.f, rowTopY + 6.f - row * 26.f});
             menu->addChild(btn);
         }
 
-        // Channel rows (901 Base, 902 Detail, 903 Glow)
-        addColorRow("901 BASE",   &g_settings.baseColor,   origin.x, origin.y + boxSize.height - 126.f, m_baseSwatch,   menu, 100);
-        addColorRow("902 DETAIL", &g_settings.detailColor, origin.x, origin.y + boxSize.height - 158.f, m_detailSwatch, menu, 200);
-        addColorRow("903 GLOW",   &g_settings.glowColor,   origin.x, origin.y + boxSize.height - 190.f, m_glowSwatch,   menu, 300);
+        // 3. Channel rows (well below presets, well above bottom bar)
+        addColorRow("901 BASE",   &g_settings.baseColor,   left, top - 134.f, m_baseSwatch,   menu, 100);
+        addColorRow("902 DETAIL", &g_settings.detailColor, left, top - 166.f, m_detailSwatch, menu, 200);
+        addColorRow("903 GLOW",   &g_settings.glowColor,   left, top - 198.f, m_glowSwatch,   menu, 300);
 
-        // Bottom bar: Glow Blending toggle + Apply CTA
-        float bottomY = origin.y + 30.f;
+        // 4. Bottom action bar
+        float botY = bottom + 28.f;
         m_blendToggle = CCMenuItemToggler::createWithStandardSprites(
             this, menu_selector(GlowStylePopup::onToggleBlend), 0.65f
         );
         m_blendToggle->toggle(g_settings.glowBlending);
-        m_blendToggle->setPosition({origin.x + 42.f, bottomY});
+        m_blendToggle->setPosition({left + 40.f, botY});
         menu->addChild(m_blendToggle);
 
         auto blendLbl = CCLabelBMFont::create("ADDITIVE GLOW", "bigFont.fnt");
-        blendLbl->setScale(0.36f);
-        blendLbl->setColor({185, 200, 225});
+        blendLbl->setScale(0.35f);
+        blendLbl->setColor({190, 205, 225});
         blendLbl->setAnchorPoint({0.f, 0.5f});
-        blendLbl->setPosition({origin.x + 62.f, bottomY});
+        blendLbl->setPosition({left + 60.f, botY});
         m_mainLayer->addChild(blendLbl);
 
-        auto applySpr = ButtonSprite::create("APPLY STYLE", "bigFont.fnt", "GJ_button_01.png", 0.72f);
+        auto applySpr = ButtonSprite::create("APPLY STYLE", "bigFont.fnt", "GJ_button_01.png", 0.7f);
         auto applyBtn = CCMenuItemSpriteExtra::create(applySpr, this, menu_selector(GlowStylePopup::onConfirm));
-        applyBtn->setPosition({origin.x + boxSize.width - 96.f, bottomY});
+        applyBtn->setPosition({right - 92.f, botY});
         menu->addChild(applyBtn);
 
         refreshUI();
@@ -217,50 +214,50 @@ protected:
 
     void addColorRow(const char* label, ccColor3B* target, float ox, float y, CCLayerColor*& swatchOut, CCMenu* menu, int tagBase) {
         auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
-        lbl->setScale(0.38f);
-        lbl->setColor({210, 220, 240});
+        lbl->setScale(0.36f);
+        lbl->setColor({215, 225, 240});
         lbl->setAnchorPoint({0.f, 0.5f});
-        lbl->setPosition({ox + 28.f, y});
+        lbl->setPosition({ox + 24.f, y});
         m_mainLayer->addChild(lbl);
 
-        auto swatchBorder = CCLayerColor::create({90, 105, 135, 255}, 30.f, 22.f);
-        swatchBorder->setPosition({ox + 152.f, y - 11.f});
-        m_mainLayer->addChild(swatchBorder);
+        auto swatchFrame = CCLayerColor::create({100, 115, 145, 255}, 28.f, 20.f);
+        swatchFrame->setPosition({ox + 148.f, y - 10.f});
+        m_mainLayer->addChild(swatchFrame);
 
-        swatchOut = CCLayerColor::create({target->r, target->g, target->b, 255}, 26.f, 18.f);
-        swatchOut->setPosition({ox + 154.f, y - 9.f});
+        swatchOut = CCLayerColor::create({target->r, target->g, target->b, 255}, 24.f, 16.f);
+        swatchOut->setPosition({ox + 150.f, y - 8.f});
         m_mainLayer->addChild(swatchOut);
 
         const char* chNames[3] = {"R+", "G+", "B+"};
         for (int c = 0; c < 3; ++c) {
-            auto spr = ButtonSprite::create(chNames[c], 28, true, "bigFont.fnt", "GJ_button_05.png", 20.f, 0.38f);
+            auto spr = ButtonSprite::create(chNames[c], 28, true, "bigFont.fnt", "GJ_button_05.png", 20.f, 0.36f);
             auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(GlowStylePopup::onStepChannel));
             btn->setTag(tagBase + c);
-            btn->setPosition({ox + 216.f + c * 46.f, y});
+            btn->setPosition({ox + 214.f + c * 48.f, y});
             menu->addChild(btn);
         }
     }
 
     void onPrevStyle(CCObject*) {
         int cur = static_cast<int>(g_settings.style);
-        g_settings.style = static_cast<DesignStyle>((cur + 3) % 4);
+        g_settings.style = static_cast<DesignStyle>((cur + 2) % 3);
         refreshUI();
     }
 
     void onNextStyle(CCObject*) {
         int cur = static_cast<int>(g_settings.style);
-        g_settings.style = static_cast<DesignStyle>((cur + 1) % 4);
+        g_settings.style = static_cast<DesignStyle>((cur + 1) % 3);
         refreshUI();
     }
 
     void onPreset(CCObject* sender) {
         switch (sender->getTag()) {
-            case 0: g_settings.baseColor = {5, 10, 22};  g_settings.detailColor = {16, 56, 94};  g_settings.glowColor = {45, 215, 245}; break;
-            case 1: g_settings.baseColor = {14, 5, 26};  g_settings.detailColor = {58, 18, 98};  g_settings.glowColor = {210, 75, 235}; break;
-            case 2: g_settings.baseColor = {22, 8, 3};   g_settings.detailColor = {92, 34, 10};  g_settings.glowColor = {240, 155, 55}; break;
-            case 3: g_settings.baseColor = {24, 5, 10};  g_settings.detailColor = {88, 14, 28};  g_settings.glowColor = {235, 70, 105}; break;
-            case 4: g_settings.baseColor = {5, 20, 14};  g_settings.detailColor = {12, 74, 48};  g_settings.glowColor = {70, 225, 150}; break;
-            case 5: g_settings.baseColor = {8, 9, 15};   g_settings.detailColor = {34, 38, 56};  g_settings.glowColor = {165, 185, 220}; break;
+            case 0: g_settings.baseColor = {8, 12, 26};  g_settings.detailColor = {18, 56, 92};  g_settings.glowColor = {55, 215, 245}; break;
+            case 1: g_settings.baseColor = {16, 6, 28};  g_settings.detailColor = {64, 18, 96};  g_settings.glowColor = {210, 80, 235}; break;
+            case 2: g_settings.baseColor = {22, 8, 4};   g_settings.detailColor = {88, 22, 34};  g_settings.glowColor = {240, 165, 65}; break;
+            case 3: g_settings.baseColor = {22, 6, 10};  g_settings.detailColor = {84, 14, 28};  g_settings.glowColor = {235, 75, 105}; break;
+            case 4: g_settings.baseColor = {6, 20, 14};  g_settings.detailColor = {14, 72, 48};  g_settings.glowColor = {70, 225, 150}; break;
+            case 5: g_settings.baseColor = {10, 12, 18}; g_settings.detailColor = {36, 42, 62};  g_settings.glowColor = {170, 190, 225}; break;
         }
         refreshUI();
     }
@@ -384,13 +381,40 @@ class $modify(GlowDesignEditorUI, EditorUI) {
     void onOpenGlowStyle(CCObject*) {
         auto selected = this->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            FLAlertLayer::create("Glow Style", "Select blocks first.", "OK")->show();
+            FLAlertLayer::create("Glow Style", "Select blocks or spikes first.", "OK")->show();
             return;
         }
 
         GlowStylePopup::create([this]() {
             this->buildStyledBlockDesign();
         })->show();
+    }
+
+    // Styles a spike so its body/fill uses dark base/detail (901/902) and its slopes have crisp glowing rim/line glow (903)
+    void decorateSpike(CCPoint pos, float rot, float scale) {
+        auto* spike = spawn(ID_SPIKE, pos, rot, scale, scale, 2, CH_BASE);
+        if (!spike) return;
+
+        // Angled line highlights & linear edge glow along the two flanks of the spike
+        float rad = CC_DEGREES_TO_RADIANS(rot);
+        float dirX = std::sin(rad);
+        float dirY = std::cos(rad);
+        float perpX = std::cos(rad);
+        float perpY = -std::sin(rad);
+
+        float halfH = 10.f * scale;
+        float halfW = 6.5f * scale;
+
+        CCPoint leftMid  = {pos.x - perpX * halfW + dirX * (halfH * 0.2f), pos.y - perpY * halfW + dirY * (halfH * 0.2f)};
+        CCPoint rightMid = {pos.x + perpX * halfW + dirX * (halfH * 0.2f), pos.y + perpY * halfW + dirY * (halfH * 0.2f)};
+        CCPoint baseLine = {pos.x - dirX * (halfH * 0.75f), pos.y - dirY * (halfH * 0.75f)};
+
+        spawn(ID_THIN_LINE, leftMid,  rot + 28.f,  0.55f * scale, 0.85f, 4, CH_GLOW);
+        spawn(ID_THIN_LINE, rightMid, rot - 28.f,  0.55f * scale, 0.85f, 4, CH_GLOW);
+        spawn(ID_THIN_LINE, baseLine, rot + 90.f,  0.48f * scale, 0.80f, 4, CH_DETAIL);
+
+        spawn(ID_EDGE_GLOW, leftMid,  rot + 28.f,  0.65f * scale, 0.26f, 5, CH_GLOW);
+        spawn(ID_EDGE_GLOW, rightMid, rot - 28.f,  0.65f * scale, 0.26f, 5, CH_GLOW);
     }
 
     void buildStyledBlockDesign() {
@@ -400,112 +424,111 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         applyChannelsToLevel();
 
         std::unordered_set<GridCoord, GridCoordHash> occupied;
-        std::vector<GridCoord> cells;
+        std::vector<GridCoord> blockCells;
+        std::vector<GameObject*> selectedSpikes;
 
         for (auto* obj : CCArrayExt<GameObject*>(selected)) {
             if (!obj) continue;
+            if (isSpikeObject(obj)) {
+                selectedSpikes.push_back(obj);
+                continue;
+            }
             CCPoint pos = obj->getPosition();
             int gx = static_cast<int>(std::round(pos.x / GRID_SIZE));
             int gy = static_cast<int>(std::round(pos.y / GRID_SIZE));
             if (occupied.insert({gx, gy}).second) {
-                cells.push_back({gx, gy});
+                blockCells.push_back({gx, gy});
             }
         }
 
         const float half = GRID_SIZE * 0.5f;
 
-        for (const auto& cell : cells) {
+        for (const auto& cell : blockCells) {
             CCPoint c = {cell.x * GRID_SIZE, cell.y * GRID_SIZE};
             NeighborMap nb = getNeighbors(cell.x, cell.y, occupied);
             bool checker = ((cell.x + cell.y) & 1) == 0;
 
-            // Dark base fill (901) + recessed detail block (902)
+            // Dark base fill (901) + recessed detail fill (902)
             spawn(ID_SOLID_BLOCK, c, 0.0f, 1.0f, 1.0f, -5, CH_BASE);
-            spawn(ID_SOLID_BLOCK, c, 0.0f, 0.84f, 0.84f, -3, CH_DETAIL);
+            spawn(ID_SOLID_BLOCK, c, 0.0f, 0.86f, 0.86f, -3, CH_DETAIL);
 
-            // Interior geometric linework matching layered tech/circuit block art
-            switch (g_settings.style) {
-                case DesignStyle::Tech: {
-                    spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.76f, 0.76f, -2, CH_DETAIL);
-                    // Diagonal & cross line struts
-                    spawn(ID_THIN_LINE, c, 45.0f,  0.85f, 0.85f, 1, CH_GLOW);
-                    spawn(ID_THIN_LINE, c, -45.0f, 0.85f, 0.85f, 1, CH_GLOW);
-                    // Stepped inner frame line
-                    spawn(ID_THIN_LINE, {c.x, c.y + 6.5f}, 0.0f,  0.55f, 0.70f, 2, CH_GLOW);
-                    spawn(ID_THIN_LINE, {c.x, c.y - 6.5f}, 0.0f,  0.55f, 0.70f, 2, CH_GLOW);
-                    break;
-                }
-                case DesignStyle::Neon: {
-                    // Sharp neon line grid & stretched linear glow bar
-                    spawn(ID_THIN_LINE, c, 0.0f,  0.90f, 0.90f, 1, CH_GLOW);
-                    spawn(ID_THIN_LINE, c, 90.0f, 0.90f, 0.90f, 1, CH_GLOW);
-                    spawn(ID_EDGE_GLOW, c, checker ? 0.0f : 90.0f, 1.15f, 0.32f, 2, CH_GLOW);
-                    break;
-                }
-                case DesignStyle::Modern: {
-                    // Clean minimal line accent + circuit trace
-                    spawn(ID_THIN_LINE, {c.x - 4.f, c.y}, 90.0f, 0.72f, 0.75f, 1, CH_GLOW);
-                    spawn(ID_THIN_LINE, {c.x + 3.f, c.y + 4.f}, 0.0f, 0.45f, 0.70f, 1, CH_GLOW);
-                    break;
-                }
-                case DesignStyle::Classic:
-                default: {
-                    spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.72f, 0.72f, -2, CH_DETAIL);
-                    spawn(ID_THIN_LINE, c, 45.0f,  0.70f, 0.70f, 1, CH_GLOW);
-                    spawn(ID_THIN_LINE, c, -45.0f, 0.70f, 0.70f, 1, CH_GLOW);
-                    break;
-                }
+            // Interior geometric design matching the 3 reference screenshots
+            if (g_settings.style == DesignStyle::Circuit) {
+                // Stepped circuit bars & corner L-brackets inside the dark block
+                spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.72f, 0.72f, -2, CH_DETAIL);
+                spawn(ID_THIN_LINE, {c.x - 5.f, c.y + 6.f}, 0.0f,  0.45f, 0.75f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, {c.x - 9.f, c.y + 3.f}, 90.0f, 0.25f, 0.75f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, {c.x + 5.f, c.y - 6.f}, 0.0f,  0.45f, 0.75f, 2, CH_DETAIL);
+                spawn(ID_THIN_LINE, {c.x + 9.f, c.y - 3.f}, 90.0f, 0.25f, 0.75f, 2, CH_DETAIL);
+            } else if (g_settings.style == DesignStyle::Faceted) {
+                // Angled/diagonal structural struts & crisp line cuts
+                spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.76f, 0.76f, -2, CH_DETAIL);
+                spawn(ID_THIN_LINE, c, 45.0f,  0.88f, 0.85f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, c, -45.0f, 0.65f, 0.80f, 2, CH_DETAIL);
+            } else {
+                // NeonRim: dark recessed core with clean directional line bars
+                spawn(ID_THIN_LINE, {c.x, c.y + 5.f}, 0.0f,  0.65f, 0.75f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, {c.x, c.y - 5.f}, 0.0f,  0.65f, 0.75f, 2, CH_DETAIL);
+                spawn(ID_EDGE_GLOW, c, checker ? 0.0f : 90.0f, 1.15f, 0.28f, 3, CH_GLOW);
             }
 
-            float glowLen   = (g_settings.style == DesignStyle::Neon) ? 1.25f
-                            : (g_settings.style == DesignStyle::Modern) ? 0.85f
-                            : 1.05f;
-            float glowThick = (g_settings.style == DesignStyle::Neon) ? 0.36f : 0.24f;
+            float glowLen   = (g_settings.style == DesignStyle::NeonRim) ? 1.25f : 1.0f;
+            float glowThick = (g_settings.style == DesignStyle::NeonRim) ? 0.34f : 0.22f;
 
-            // Exposed edges: crisp outer rim line, inset border line, and stretched linear edge glow
-            if (!nb.n) addEdgeLine({c.x, c.y + half}, {c.x, c.y + half - 5.5f}, 0.0f,   glowLen, glowThick, !nb.w, !nb.e);
-            if (!nb.s) addEdgeLine({c.x, c.y - half}, {c.x, c.y - half + 5.5f}, 180.0f, glowLen, glowThick, !nb.e, !nb.w);
-            if (!nb.w) addEdgeLine({c.x - half, c.y}, {c.x - half + 5.5f, c.y}, 270.0f, glowLen, glowThick, !nb.s, !nb.n);
-            if (!nb.e) addEdgeLine({c.x + half, c.y}, {c.x + half - 5.5f, c.y}, 90.0f,  glowLen, glowThick, !nb.n, !nb.s);
-
-            // Stepped/circuit line extensions on outer corners (matching reference screenshots)
-            if (!nb.n && !nb.e && g_settings.style != DesignStyle::Modern) {
-                spawn(ID_THIN_LINE, {c.x + half + 4.f, c.y + half}, 90.0f, 0.38f, 0.75f, 3, CH_GLOW);
+            // Exposed edges: crisp glowing rim line + inset detail line + linear edge glow + spikes on platform surface
+            if (!nb.n) {
+                addEdgeLine({c.x, c.y + half}, {c.x, c.y + half - 5.5f}, 0.0f, glowLen, glowThick, !nb.w, !nb.e);
+                if (g_settings.style == DesignStyle::Circuit && !nb.e) {
+                    // Stepped circuit lead extending off top-right platform edge (like Image 2)
+                    spawn(ID_THIN_LINE, {c.x + half + 4.5f, c.y + half}, 90.0f, 0.36f, 0.75f, 3, CH_GLOW);
+                }
+                if (g_settings.style == DesignStyle::Faceted) {
+                    decorateSpike({c.x, c.y + half + 9.f}, 0.0f, 0.75f);
+                }
             }
-            if (!nb.s && !nb.w && g_settings.style != DesignStyle::Modern) {
-                spawn(ID_THIN_LINE, {c.x - half - 4.f, c.y - half}, 90.0f, 0.38f, 0.75f, 3, CH_GLOW);
+            if (!nb.s) {
+                addEdgeLine({c.x, c.y - half}, {c.x, c.y - half + 5.5f}, 180.0f, glowLen, glowThick, !nb.e, !nb.w);
+                if (g_settings.style == DesignStyle::Faceted) {
+                    decorateSpike({c.x, c.y - half - 9.f}, 180.0f, 0.75f);
+                }
+            }
+            if (!nb.w) {
+                addEdgeLine({c.x - half, c.y}, {c.x - half + 5.5f, c.y}, 270.0f, glowLen, glowThick, !nb.s, !nb.n);
+            }
+            if (!nb.e) {
+                addEdgeLine({c.x + half, c.y}, {c.x + half - 5.5f, c.y}, 90.0f, glowLen, glowThick, !nb.n, !nb.s);
             }
 
-            // Inner concave corners: crisp line turn instead of round blob
+            // Inner concave corners: sharp line turn (no round glow)
             if (nb.n && nb.e && !nb.ne) addInnerLineCorner({c.x + half, c.y + half}, 45.0f,  glowThick);
             if (nb.n && nb.w && !nb.nw) addInnerLineCorner({c.x - half, c.y + half}, 315.0f, glowThick);
             if (nb.s && nb.e && !nb.se) addInnerLineCorner({c.x + half, c.y - half}, 135.0f, glowThick);
             if (nb.s && nb.w && !nb.sw) addInnerLineCorner({c.x - half, c.y - half}, 225.0f, glowThick);
         }
 
+        // Decorate any spikes that were directly selected
+        for (auto* spikeObj : selectedSpikes) {
+            float sc = spikeObj->getScaleX() > 0.f ? spikeObj->getScaleX() : 1.0f;
+            decorateSpike(spikeObj->getPosition(), spikeObj->getRotation(), sc);
+        }
+
         m_editorLayer->updateOptions();
         Notification::create(
-            fmt::format("Applied {} Line Glow (Ch 901-903)", styleName(g_settings.style)),
+            fmt::format("Applied {} Style (Ch 901-903)", styleName(g_settings.style)),
             NotificationIcon::Success
         )->show();
     }
 
-    void addEdgeLine(CCPoint outerPos, CCPoint innerPos, float rot, float glowLen, float glowThick, bool extendLeft, bool extendRight) {
-        // Primary outer rim line + inner inset trim line
+    void addEdgeLine(CCPoint outerPos, CCPoint innerPos, float rot, float glowLen, float glowThick, bool capLeft, bool capRight) {
         spawn(ID_THIN_LINE, outerPos, rot, 1.0f, 1.0f, 4, CH_GLOW);
-        if (g_settings.style != DesignStyle::Modern) {
-            spawn(ID_THIN_LINE, innerPos, rot, 0.78f, 0.85f, 3, CH_DETAIL);
+        if (g_settings.style != DesignStyle::NeonRim) {
+            spawn(ID_THIN_LINE, innerPos, rot, 0.80f, 0.85f, 3, CH_DETAIL);
         }
-
-        // Stretched linear glow along the edge (elongated along line axis, thin across)
         spawn(ID_EDGE_GLOW, outerPos, rot, glowLen, glowThick, 5, CH_GLOW);
 
-        // Optional perpendicular line ticks at open ends for a framed/circuit look
-        if (extendLeft && g_settings.style == DesignStyle::Tech) {
-            spawn(ID_THIN_LINE, outerPos, rot + 90.0f, 0.32f, 0.75f, 4, CH_GLOW);
-        }
-        if (extendRight && g_settings.style == DesignStyle::Tech) {
-            spawn(ID_THIN_LINE, outerPos, rot - 90.0f, 0.32f, 0.75f, 4, CH_GLOW);
+        if (g_settings.style == DesignStyle::Circuit) {
+            if (capLeft)  spawn(ID_THIN_LINE, outerPos, rot + 90.0f, 0.30f, 0.75f, 4, CH_GLOW);
+            if (capRight) spawn(ID_THIN_LINE, outerPos, rot - 90.0f, 0.30f, 0.75f, 4, CH_GLOW);
         }
     }
 

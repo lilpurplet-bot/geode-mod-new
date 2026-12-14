@@ -37,9 +37,9 @@ namespace {
 
     struct StyleSettings {
         DesignStyle style   = DesignStyle::Classic;
-        ccColor3B baseColor   = {18, 16, 42};
-        ccColor3B detailColor = {75, 45, 175};
-        ccColor3B glowColor   = {120, 230, 255};
+        ccColor3B baseColor   = {6, 6, 14};
+        ccColor3B detailColor = {26, 16, 64};
+        ccColor3B glowColor   = {55, 195, 235};
         bool glowBlending     = true;
     };
 
@@ -47,17 +47,17 @@ namespace {
 
     constexpr float GRID_SIZE = 30.0f;
 
+    // Color channels (901, 902, 903) — updated directly without spawning color triggers
     constexpr int CH_BASE   = 901;
     constexpr int CH_DETAIL = 902;
     constexpr int CH_GLOW   = 903;
 
+    // GD object IDs: solid fills, tech/line pieces, and line/edge glow (no circular glow)
     constexpr int ID_SOLID_BLOCK  = 211;
     constexpr int ID_TECH_BLOCK_A = 506;
     constexpr int ID_TECH_BLOCK_B = 507;
-    constexpr int ID_CORE_DIAMOND = 915;
     constexpr int ID_THIN_LINE    = 1753;
     constexpr int ID_EDGE_GLOW    = 1888;
-    constexpr int ID_CORNER_GLOW  = 1887;
 
     const char* styleName(DesignStyle s) {
         switch (s) {
@@ -97,6 +97,7 @@ protected:
         auto bg = CCScale9Sprite::create("GJ_square01.png");
         bg->setContentSize(boxSize);
         bg->setPosition(winSize / 2);
+        bg->setColor({32, 32, 42});
         m_mainLayer->addChild(bg);
 
         CCPoint origin = {winSize.width / 2 - boxSize.width / 2, winSize.height / 2 - boxSize.height / 2};
@@ -138,14 +139,14 @@ protected:
         nextBtn->setPosition({origin.x + 174.f, origin.y + boxSize.height - 56.f});
         menu->addChild(nextBtn);
 
-        // Color presets
+        // High-contrast dark color presets
         const std::vector<Preset> presets = {
-            {"Cyan",    {12, 24, 48},  {24, 110, 165}, {110, 245, 255}},
-            {"Violet",  {28, 12, 52},  {115, 40, 185}, {235, 130, 255}},
-            {"Gold",    {48, 22, 8},   {175, 95, 20},  {255, 225, 110}},
-            {"Crimson", {48, 10, 18},  {170, 30, 55},  {255, 135, 150}},
-            {"Emerald", {10, 42, 28},  {25, 150, 95},  {130, 255, 190}},
-            {"Ice",     {24, 28, 38},  {95, 110, 135}, {235, 245, 255}}
+            {"Abyss",   {4, 10, 20},  {14, 52, 86},  {45, 205, 235}},
+            {"Void",    {12, 4, 24},  {52, 16, 92},  {185, 70, 235}},
+            {"Ember",   {20, 8, 2},   {85, 36, 8},   {235, 155, 45}},
+            {"Crimson", {22, 4, 8},   {82, 12, 24},  {230, 65, 95}},
+            {"Moss",    {4, 18, 12},  {10, 68, 42},  {65, 220, 140}},
+            {"Shadow",  {8, 9, 14},   {34, 38, 52},  {150, 175, 210}}
         };
 
         for (size_t i = 0; i < presets.size(); ++i) {
@@ -159,9 +160,9 @@ protected:
             menu->addChild(btn);
         }
 
-        addColorRow("Base Fill",    &g_settings.baseColor,   origin.x, origin.y + boxSize.height - 156.f, m_baseSwatch,   menu, 100);
-        addColorRow("Inner Detail", &g_settings.detailColor, origin.x, origin.y + boxSize.height - 188.f, m_detailSwatch, menu, 200);
-        addColorRow("Glow / Rim",   &g_settings.glowColor,   origin.x, origin.y + boxSize.height - 220.f, m_glowSwatch,   menu, 300);
+        addColorRow("Ch 901 Base",   &g_settings.baseColor,   origin.x, origin.y + boxSize.height - 156.f, m_baseSwatch,   menu, 100);
+        addColorRow("Ch 902 Detail", &g_settings.detailColor, origin.x, origin.y + boxSize.height - 188.f, m_detailSwatch, menu, 200);
+        addColorRow("Ch 903 Glow",   &g_settings.glowColor,   origin.x, origin.y + boxSize.height - 220.f, m_glowSwatch,   menu, 300);
 
         m_blendToggle = CCMenuItemToggler::createWithStandardSprites(
             this, menu_selector(GlowStylePopup::onToggleBlend), 0.7f
@@ -224,12 +225,12 @@ protected:
 
     void onPreset(CCObject* sender) {
         switch (sender->getTag()) {
-            case 0: g_settings.baseColor = {12, 24, 48};  g_settings.detailColor = {24, 110, 165}; g_settings.glowColor = {110, 245, 255}; break;
-            case 1: g_settings.baseColor = {28, 12, 52};  g_settings.detailColor = {115, 40, 185}; g_settings.glowColor = {235, 130, 255}; break;
-            case 2: g_settings.baseColor = {48, 22, 8};   g_settings.detailColor = {175, 95, 20};  g_settings.glowColor = {255, 225, 110}; break;
-            case 3: g_settings.baseColor = {48, 10, 18};  g_settings.detailColor = {170, 30, 55};  g_settings.glowColor = {255, 135, 150}; break;
-            case 4: g_settings.baseColor = {10, 42, 28};  g_settings.detailColor = {25, 150, 95};  g_settings.glowColor = {130, 255, 190}; break;
-            case 5: g_settings.baseColor = {24, 28, 38};  g_settings.detailColor = {95, 110, 135}; g_settings.glowColor = {235, 245, 255}; break;
+            case 0: g_settings.baseColor = {4, 10, 20};  g_settings.detailColor = {14, 52, 86};  g_settings.glowColor = {45, 205, 235}; break;
+            case 1: g_settings.baseColor = {12, 4, 24};  g_settings.detailColor = {52, 16, 92};  g_settings.glowColor = {185, 70, 235}; break;
+            case 2: g_settings.baseColor = {20, 8, 2};   g_settings.detailColor = {85, 36, 8};   g_settings.glowColor = {235, 155, 45}; break;
+            case 3: g_settings.baseColor = {22, 4, 8};   g_settings.detailColor = {82, 12, 24};  g_settings.glowColor = {230, 65, 95}; break;
+            case 4: g_settings.baseColor = {4, 18, 12};  g_settings.detailColor = {10, 68, 42};  g_settings.glowColor = {65, 220, 140}; break;
+            case 5: g_settings.baseColor = {8, 9, 14};   g_settings.detailColor = {34, 38, 52};  g_settings.glowColor = {150, 175, 210}; break;
         }
         refreshUI();
     }
@@ -242,7 +243,7 @@ protected:
         else target = &g_settings.glowColor;
 
         int comp = tag % 100;
-        auto step = [](GLubyte& v) { v = static_cast<GLubyte>((v + 42) % 256); };
+        auto step = [](GLubyte& v) { v = static_cast<GLubyte>((v + 36) % 256); };
         if (comp == 0) step(target->r);
         if (comp == 1) step(target->g);
         if (comp == 2) step(target->b);
@@ -302,12 +303,13 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         return true;
     }
 
-    void applyPaletteToLevel() {
+    // Apply colors directly to level color channels (901, 902, 903) — no color triggers
+    void applyChannelsToLevel() {
         auto* effectMgr = m_editorLayer->m_levelSettings->m_effectManager;
         if (!effectMgr) return;
 
-        auto configureChannel = [&](int id, ccColor3B col, bool blending) {
-            if (auto* action = effectMgr->getColorAction(id)) {
+        auto setChannel = [&](int channelID, ccColor3B col, bool blending) {
+            if (auto* action = effectMgr->getColorAction(channelID)) {
                 action->m_fromColor = col;
                 action->m_toColor = col;
                 action->m_blending = blending;
@@ -316,9 +318,9 @@ class $modify(GlowDesignEditorUI, EditorUI) {
             }
         };
 
-        configureChannel(CH_BASE,   g_settings.baseColor,   false);
-        configureChannel(CH_DETAIL, g_settings.detailColor, false);
-        configureChannel(CH_GLOW,   g_settings.glowColor,   g_settings.glowBlending);
+        setChannel(CH_BASE,   g_settings.baseColor,   false);
+        setChannel(CH_DETAIL, g_settings.detailColor, false);
+        setChannel(CH_GLOW,   g_settings.glowColor,   g_settings.glowBlending);
     }
 
     NeighborMap getNeighbors(int gx, int gy, const std::unordered_set<GridCoord, GridCoordHash>& occupied) {
@@ -337,14 +339,14 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         };
     }
 
-    GameObject* spawn(int id, CCPoint pos, float rot, float scale, int zOrder, int colorID) {
+    GameObject* spawn(int id, CCPoint pos, float rot, float scale, int zOrder, int colorChannelID) {
         auto* obj = m_editorLayer->createObject(id, pos, false);
         if (!obj) return nullptr;
         obj->setRotation(rot);
         obj->setScale(scale);
         obj->setZOrder(zOrder);
-        if (obj->m_baseColor)   obj->m_baseColor->m_colorID = colorID;
-        if (obj->m_detailColor) obj->m_detailColor->m_colorID = colorID;
+        if (obj->m_baseColor)   obj->m_baseColor->m_colorID = colorChannelID;
+        if (obj->m_detailColor) obj->m_detailColor->m_colorID = colorChannelID;
         return obj;
     }
 
@@ -364,7 +366,7 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         auto selected = this->getSelectedObjects();
         if (!selected || selected->count() == 0) return;
 
-        applyPaletteToLevel();
+        applyChannelsToLevel();
 
         std::unordered_set<GridCoord, GridCoordHash> occupied;
         std::vector<GridCoord> cells;
@@ -388,73 +390,71 @@ class $modify(GlowDesignEditorUI, EditorUI) {
             NeighborMap nb = getNeighbors(cell.x, cell.y, occupied);
             bool checker = ((cell.x + cell.y) & 1) == 0;
 
-            // Base fill across all styles
+            // Deep base fill on Channel 901
             spawn(ID_SOLID_BLOCK, c, 0.0f, 1.0f, -4, CH_BASE);
 
-            // Style-specific interior block design
+            // High-contrast interior styling using lines and dark detail blocks
             switch (g_settings.style) {
                 case DesignStyle::Tech: {
-                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.80f, -2, CH_DETAIL);
-                    spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.72f, -1, CH_BASE);
-                    spawn(ID_THIN_LINE, c, 45.0f,  0.66f, 0, CH_DETAIL);
-                    spawn(ID_THIN_LINE, c, -45.0f, 0.66f, 0, CH_DETAIL);
-                    spawn(ID_CORE_DIAMOND, c, 45.0f, 0.38f, 1, CH_GLOW);
-                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.16f, 2, CH_BASE);
+                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.78f, -2, CH_DETAIL);
+                    spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.70f, -1, CH_BASE);
+                    spawn(ID_THIN_LINE, c, 45.0f,  0.72f, 1, CH_GLOW);
+                    spawn(ID_THIN_LINE, c, -45.0f, 0.72f, 1, CH_GLOW);
+                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.20f, 2, CH_BASE);
                     break;
                 }
                 case DesignStyle::Neon: {
-                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.74f, -2, CH_DETAIL);
-                    spawn(ID_CORE_DIAMOND, c, checker ? 0.0f : 45.0f, 0.52f, 0, CH_GLOW);
-                    spawn(ID_EDGE_GLOW, c, 0.0f, 0.55f, 1, CH_GLOW);
-                    spawn(ID_EDGE_GLOW, c, 90.0f, 0.55f, 1, CH_GLOW);
+                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.76f, -2, CH_BASE);
+                    spawn(ID_THIN_LINE, c, 0.0f,  0.80f, 1, CH_GLOW);
+                    spawn(ID_THIN_LINE, c, 90.0f, 0.80f, 1, CH_GLOW);
+                    spawn(ID_EDGE_GLOW, c, checker ? 0.0f : 90.0f, 0.50f, 2, CH_GLOW);
                     break;
                 }
                 case DesignStyle::Modern: {
-                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.76f, -2, CH_DETAIL);
-                    spawn(ID_CORE_DIAMOND, c, 0.0f, 0.34f, 0, CH_GLOW);
+                    spawn(ID_SOLID_BLOCK, c, 0.0f, 0.78f, -2, CH_DETAIL);
+                    spawn(ID_THIN_LINE, c, checker ? 0.0f : 90.0f, 0.65f, 1, CH_GLOW);
                     break;
                 }
                 case DesignStyle::Classic:
                 default: {
                     spawn(ID_SOLID_BLOCK, c, 0.0f, 0.78f, -2, CH_DETAIL);
                     spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.68f, -1, CH_BASE);
-                    spawn(ID_THIN_LINE, c, 45.0f,  0.60f, 0, CH_DETAIL);
-                    spawn(ID_THIN_LINE, c, -45.0f, 0.60f, 0, CH_DETAIL);
-                    spawn(ID_CORE_DIAMOND, c, checker ? 0.0f : 45.0f, 0.42f, 1, CH_GLOW);
+                    spawn(ID_THIN_LINE, c, 45.0f,  0.64f, 1, CH_GLOW);
+                    spawn(ID_THIN_LINE, c, -45.0f, 0.64f, 1, CH_GLOW);
                     break;
                 }
             }
 
-            float glowScale = (g_settings.style == DesignStyle::Neon) ? 0.68f
-                            : (g_settings.style == DesignStyle::Modern) ? 0.42f
-                            : 0.52f;
+            float lineGlowScale = (g_settings.style == DesignStyle::Neon) ? 0.58f
+                                : (g_settings.style == DesignStyle::Modern) ? 0.36f
+                                : 0.46f;
 
-            // Exposed edges
-            if (!nb.n) addEdge({c.x, c.y + half}, {c.x, c.y + bevel}, {c.x, c.y + inner}, 0.0f, glowScale);
-            if (!nb.s) addEdge({c.x, c.y - half}, {c.x, c.y - bevel}, {c.x, c.y - inner}, 180.0f, glowScale);
-            if (!nb.w) addEdge({c.x - half, c.y}, {c.x - bevel, c.y}, {c.x - inner, c.y}, 270.0f, glowScale);
-            if (!nb.e) addEdge({c.x + half, c.y}, {c.x + bevel, c.y}, {c.x + inner, c.y}, 90.0f, glowScale);
+            // Line glow along exposed edges
+            if (!nb.n) addLineEdge({c.x, c.y + half}, {c.x, c.y + bevel}, {c.x, c.y + inner}, 0.0f, lineGlowScale);
+            if (!nb.s) addLineEdge({c.x, c.y - half}, {c.x, c.y - bevel}, {c.x, c.y - inner}, 180.0f, lineGlowScale);
+            if (!nb.w) addLineEdge({c.x - half, c.y}, {c.x - bevel, c.y}, {c.x - inner, c.y}, 270.0f, lineGlowScale);
+            if (!nb.e) addLineEdge({c.x + half, c.y}, {c.x + bevel, c.y}, {c.x + inner, c.y}, 90.0f, lineGlowScale);
 
-            // Outer & inner corners
-            if (!nb.n && !nb.e) addCorner({c.x + half, c.y + half}, 45.0f,  glowScale);
-            if (!nb.n && !nb.w) addCorner({c.x - half, c.y + half}, 315.0f, glowScale);
-            if (!nb.s && !nb.e) addCorner({c.x + half, c.y - half}, 135.0f, glowScale);
-            if (!nb.s && !nb.w) addCorner({c.x - half, c.y - half}, 225.0f, glowScale);
+            // Crisp line-cap intersections at exposed corners (instead of circular glow)
+            if (!nb.n && !nb.e) addLineCorner({c.x + half, c.y + half}, 45.0f,  lineGlowScale);
+            if (!nb.n && !nb.w) addLineCorner({c.x - half, c.y + half}, 315.0f, lineGlowScale);
+            if (!nb.s && !nb.e) addLineCorner({c.x + half, c.y - half}, 135.0f, lineGlowScale);
+            if (!nb.s && !nb.w) addLineCorner({c.x - half, c.y - half}, 225.0f, lineGlowScale);
 
-            if (nb.n && nb.e && !nb.ne) addCorner({c.x + half, c.y + half}, 45.0f,  glowScale * 0.8f);
-            if (nb.n && nb.w && !nb.nw) addCorner({c.x - half, c.y + half}, 315.0f, glowScale * 0.8f);
-            if (nb.s && nb.e && !nb.se) addCorner({c.x + half, c.y - half}, 135.0f, glowScale * 0.8f);
-            if (nb.s && nb.w && !nb.sw) addCorner({c.x - half, c.y - half}, 225.0f, glowScale * 0.8f);
+            if (nb.n && nb.e && !nb.ne) addLineCorner({c.x + half, c.y + half}, 45.0f,  lineGlowScale * 0.8f);
+            if (nb.n && nb.w && !nb.nw) addLineCorner({c.x - half, c.y + half}, 315.0f, lineGlowScale * 0.8f);
+            if (nb.s && nb.e && !nb.se) addLineCorner({c.x + half, c.y - half}, 135.0f, lineGlowScale * 0.8f);
+            if (nb.s && nb.w && !nb.sw) addLineCorner({c.x - half, c.y - half}, 225.0f, lineGlowScale * 0.8f);
         }
 
         m_editorLayer->updateOptions();
         Notification::create(
-            fmt::format("Applied {} Glow Style", styleName(g_settings.style)),
+            fmt::format("Applied {} Glow Style (Ch 901-903)", styleName(g_settings.style)),
             NotificationIcon::Success
         )->show();
     }
 
-    void addEdge(CCPoint outerPos, CCPoint bevelPos, CCPoint innerPos, float rot, float glowScale) {
+    void addLineEdge(CCPoint outerPos, CCPoint bevelPos, CCPoint innerPos, float rot, float glowScale) {
         spawn(ID_THIN_LINE, outerPos, rot, 1.0f, 4, CH_GLOW);
         if (g_settings.style != DesignStyle::Modern) {
             spawn(ID_THIN_LINE, bevelPos, rot, 0.82f, 3, CH_DETAIL);
@@ -463,11 +463,11 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         spawn(ID_EDGE_GLOW, outerPos, rot, glowScale, 5, CH_GLOW);
     }
 
-    void addCorner(CCPoint pos, float rot, float glowScale) {
+    void addLineCorner(CCPoint pos, float rot, float glowScale) {
+        spawn(ID_THIN_LINE, pos, rot, 0.45f, 5, CH_GLOW);
         if (g_settings.style != DesignStyle::Modern) {
-            spawn(ID_CORE_DIAMOND, pos, rot, 0.34f, 6, CH_GLOW);
-            spawn(ID_SOLID_BLOCK,  pos, rot, 0.14f, 7, CH_BASE);
+            spawn(ID_THIN_LINE, pos, rot + 90.0f, 0.35f, 5, CH_DETAIL);
         }
-        spawn(ID_CORNER_GLOW, pos, rot, glowScale, 8, CH_GLOW);
+        spawn(ID_EDGE_GLOW, pos, rot, glowScale * 0.75f, 6, CH_GLOW);
     }
 };

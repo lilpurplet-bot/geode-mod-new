@@ -331,7 +331,6 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         return true;
     }
 
-    // Apply colors directly to level color channels (901, 902, 903) — no color triggers
     void applyChannelsToLevel() {
         auto* effectMgr = m_editorLayer->m_levelSettings->m_effectManager;
         if (!effectMgr) return;
@@ -357,4 +356,177 @@ class $modify(GlowDesignEditorUI, EditorUI) {
         };
         return {
             has(0, 1),   // n
-            has(0, -1),  //
+            has(0, -1),  // s
+            has(1, 0),   // e
+            has(-1, 0),  // w
+            has(1, 1),   // ne
+            has(-1, 1),  // nw
+            has(1, -1),  // se
+            has(-1, -1)  // sw
+        };
+    }
+
+    GameObject* spawn(int id, CCPoint pos, float rot, float scaleX, float scaleY, int zOrder, int colorChannelID) {
+        auto* obj = m_editorLayer->createObject(id, pos, false);
+        if (!obj) return nullptr;
+        obj->setRotation(rot);
+        obj->setScaleX(scaleX);
+        obj->setScaleY(scaleY);
+        obj->setZOrder(zOrder);
+        if (obj->m_baseColor)   obj->m_baseColor->m_colorID = colorChannelID;
+        if (obj->m_detailColor) obj->m_detailColor->m_colorID = colorChannelID;
+        return obj;
+    }
+
+    void onOpenGlowStyle(CCObject*) {
+        auto selected = this->getSelectedObjects();
+        if (!selected || selected->count() == 0) {
+            FLAlertLayer::create("Glow Style", "Select blocks or spikes first.", "OK")->show();
+            return;
+        }
+
+        GlowStylePopup::create([this]() {
+            this->buildStyledBlockDesign();
+        })->show();
+    }
+
+    void decorateSpike(CCPoint pos, float rot, float scale) {
+        auto* spike = spawn(ID_SPIKE, pos, rot, scale, scale, 2, CH_BASE);
+        if (!spike) return;
+
+        float rad = CC_DEGREES_TO_RADIANS(rot);
+        float dirX = std::sin(rad);
+        float dirY = std::cos(rad);
+        float perpX = std::cos(rad);
+        float perpY = -std::sin(rad);
+
+        float halfH = 10.f * scale;
+        float halfW = 6.5f * scale;
+
+        CCPoint leftMid  = {pos.x - perpX * halfW + dirX * (halfH * 0.2f), pos.y - perpY * halfW + dirY * (halfH * 0.2f)};
+        CCPoint rightMid = {pos.x + perpX * halfW + dirX * (halfH * 0.2f), pos.y + perpY * halfW + dirY * (halfH * 0.2f)};
+        CCPoint baseLine = {pos.x - dirX * (halfH * 0.75f), pos.y - dirY * (halfH * 0.75f)};
+
+        spawn(ID_THIN_LINE, leftMid,  rot + 28.f,  0.55f * scale, 0.85f, 4, CH_GLOW);
+        spawn(ID_THIN_LINE, rightMid, rot - 28.f,  0.55f * scale, 0.85f, 4, CH_GLOW);
+        spawn(ID_THIN_LINE, baseLine, rot + 90.f,  0.48f * scale, 0.80f, 4, CH_DETAIL);
+
+        spawn(ID_EDGE_GLOW, leftMid,  rot + 28.f,  0.65f * scale, 0.26f, 5, CH_GLOW);
+        spawn(ID_EDGE_GLOW, rightMid, rot - 28.f,  0.65f * scale, 0.26f, 5, CH_GLOW);
+    }
+
+    void buildStyledBlockDesign() {
+        auto selected = this->getSelectedObjects();
+        if (!selected || selected->count() == 0) return;
+
+        applyChannelsToLevel();
+
+        std::unordered_set<GridCoord, GridCoordHash> occupied;
+        std::vector<GridCoord> blockCells;
+        std::vector<GameObject*> selectedSpikes;
+
+        for (auto* obj : CCArrayExt<GameObject*>(selected)) {
+            if (!obj) continue;
+            if (isSpikeObject(obj)) {
+                selectedSpikes.push_back(obj);
+                continue;
+            }
+            CCPoint pos = obj->getPosition();
+            int gx = static_cast<int>(std::round(pos.x / GRID_SIZE));
+            int gy = static_cast<int>(std::round(pos.y / GRID_SIZE));
+            if (occupied.insert({gx, gy}).second) {
+                blockCells.push_back({gx, gy});
+            }
+        }
+
+        const float half = GRID_SIZE * 0.5f;
+
+        for (const auto& cell : blockCells) {
+            CCPoint c = {cell.x * GRID_SIZE, cell.y * GRID_SIZE};
+            NeighborMap nb = getNeighbors(cell.x, cell.y, occupied);
+            bool checker = ((cell.x + cell.y) & 1) == 0;
+
+            // Dark base fill (901) + recessed detail fill (902)
+            spawn(ID_SOLID_BLOCK, c, 0.0f, 1.0f, 1.0f, -5, CH_BASE);
+            spawn(ID_SOLID_BLOCK, c, 0.0f, 0.86f, 0.86f, -3, CH_DETAIL);
+
+            // Interior geometric design
+            if (g_settings.style == DesignStyle::Circuit) {
+                spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.72f, 0.72f, -2, CH_DETAIL);
+                spawn(ID_THIN_LINE, {c.x - 5.f, c.y + 6.f}, 0.0f,  0.45f, 0.75f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, {c.x - 9.f, c.y + 3.f}, 90.0f, 0.25f, 0.75f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, {c.x + 5.f, c.y - 6.f}, 0.0f,  0.45f, 0.75f, 2, CH_DETAIL);
+                spawn(ID_THIN_LINE, {c.x + 9.f, c.y - 3.f}, 90.0f, 0.25f, 0.75f, 2, CH_DETAIL);
+            } else if (g_settings.style == DesignStyle::Faceted) {
+                spawn(checker ? ID_TECH_BLOCK_A : ID_TECH_BLOCK_B, c, checker ? 0.0f : 90.0f, 0.76f, 0.76f, -2, CH_DETAIL);
+                spawn(ID_THIN_LINE, c, 45.0f,  0.88f, 0.85f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, c, -45.0f, 0.65f, 0.80f, 2, CH_DETAIL);
+            } else {
+                spawn(ID_THIN_LINE, {c.x, c.y + 5.f}, 0.0f,  0.65f, 0.75f, 2, CH_GLOW);
+                spawn(ID_THIN_LINE, {c.x, c.y - 5.f}, 0.0f,  0.65f, 0.75f, 2, CH_DETAIL);
+                spawn(ID_EDGE_GLOW, c, checker ? 0.0f : 90.0f, 1.15f, 0.28f, 3, CH_GLOW);
+            }
+
+            float glowLen   = (g_settings.style == DesignStyle::NeonRim) ? 1.25f : 1.0f;
+            float glowThick = (g_settings.style == DesignStyle::NeonRim) ? 0.34f : 0.22f;
+
+            // Exposed edges: crisp glowing rim line + inset detail line + linear edge glow + spikes on platform surface
+            if (!nb.n) {
+                addEdgeLine({c.x, c.y + half}, {c.x, c.y + half - 5.5f}, 0.0f, glowLen, glowThick, !nb.w, !nb.e);
+                if (g_settings.style == DesignStyle::Circuit && !nb.e) {
+                    spawn(ID_THIN_LINE, {c.x + half + 4.5f, c.y + half}, 90.0f, 0.36f, 0.75f, 3, CH_GLOW);
+                }
+                if (g_settings.style == DesignStyle::Faceted) {
+                    decorateSpike({c.x, c.y + half + 9.f}, 0.0f, 0.75f);
+                }
+            }
+            if (!nb.s) {
+                addEdgeLine({c.x, c.y - half}, {c.x, c.y - half + 5.5f}, 180.0f, glowLen, glowThick, !nb.e, !nb.w);
+                if (g_settings.style == DesignStyle::Faceted) {
+                    decorateSpike({c.x, c.y - half - 9.f}, 180.0f, 0.75f);
+                }
+            }
+            if (!nb.w) {
+                addEdgeLine({c.x - half, c.y}, {c.x - half + 5.5f, c.y}, 270.0f, glowLen, glowThick, !nb.s, !nb.n);
+            }
+            if (!nb.e) {
+                addEdgeLine({c.x + half, c.y}, {c.x + half - 5.5f, c.y}, 90.0f, glowLen, glowThick, !nb.n, !nb.s);
+            }
+
+            // Inner concave corners: sharp line turn
+            if (nb.n && nb.e && !nb.ne) addInnerLineCorner({c.x + half, c.y + half}, 45.0f,  glowThick);
+            if (nb.n && nb.w && !nb.nw) addInnerLineCorner({c.x - half, c.y + half}, 315.0f, glowThick);
+            if (nb.s && nb.e && !nb.se) addInnerLineCorner({c.x + half, c.y - half}, 135.0f, glowThick);
+            if (nb.s && nb.w && !nb.sw) addInnerLineCorner({c.x - half, c.y - half}, 225.0f, glowThick);
+        }
+
+        for (auto* spikeObj : selectedSpikes) {
+            float sc = spikeObj->getScaleX() > 0.f ? spikeObj->getScaleX() : 1.0f;
+            decorateSpike(spikeObj->getPosition(), spikeObj->getRotation(), sc);
+        }
+
+        m_editorLayer->updateOptions();
+        Notification::create(
+            fmt::format("Applied {} Style (Ch 901-903)", styleName(g_settings.style)),
+            NotificationIcon::Success
+        )->show();
+    }
+
+    void addEdgeLine(CCPoint outerPos, CCPoint innerPos, float rot, float glowLen, float glowThick, bool capLeft, bool capRight) {
+        spawn(ID_THIN_LINE, outerPos, rot, 1.0f, 1.0f, 4, CH_GLOW);
+        if (g_settings.style != DesignStyle::NeonRim) {
+            spawn(ID_THIN_LINE, innerPos, rot, 0.80f, 0.85f, 3, CH_DETAIL);
+        }
+        spawn(ID_EDGE_GLOW, outerPos, rot, glowLen, glowThick, 5, CH_GLOW);
+
+        if (g_settings.style == DesignStyle::Circuit) {
+            if (capLeft)  spawn(ID_THIN_LINE, outerPos, rot + 90.0f, 0.30f, 0.75f, 4, CH_GLOW);
+            if (capRight) spawn(ID_THIN_LINE, outerPos, rot - 90.0f, 0.30f, 0.75f, 4, CH_GLOW);
+        }
+    }
+
+    void addInnerLineCorner(CCPoint pos, float rot, float glowThick) {
+        spawn(ID_THIN_LINE, pos, rot, 0.55f, 0.85f, 4, CH_GLOW);
+        spawn(ID_EDGE_GLOW, pos, rot, 0.65f, glowThick, 5, CH_GLOW);
+    }
+};
